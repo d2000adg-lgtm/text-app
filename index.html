@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.json">
+<title>正文提取</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0d1117;--s:#161b22;--b:#30363d;--p:#58a6ff;--pd:#1f6feb;--gr:#238636;--t:#c9d1d9;--d:#8b949e;--r:10px;--safe:env(safe-area-inset-bottom,12px)}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--t);display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent;user-select:none}
+
+header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--b);flex-shrink:0}
+header h1{font-size:17px;font-weight:700;margin-right:auto;letter-spacing:-.3px}
+header button{padding:8px 14px;border:none;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;white-space:nowrap}
+.btn-paste{background:var(--pd);color:#fff}
+.btn-install{background:var(--gr);color:#fff;display:none}
+.btn-clear{background:var(--s);color:var(--t);border:1px solid var(--b)}
+.btn-url{background:var(--s);color:var(--p);border:1px solid var(--b);font-size:12px}
+
+.url-bar{display:none;padding:10px 16px;gap:8px;border-bottom:1px solid var(--b);background:var(--s)}
+.url-bar.show{display:flex}
+.url-bar input{flex:1;padding:10px 12px;background:var(--bg);border:1px solid var(--b);border-radius:6px;color:var(--t);font-size:13px;font-family:inherit;-webkit-appearance:none}
+.url-bar input:focus{outline:none;border-color:var(--p)}
+.url-bar input::placeholder{color:var(--d)}
+.url-bar button{padding:10px 16px;border:none;border-radius:6px;background:var(--p);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.url-bar button:disabled{opacity:.4}
+
+main{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.editor-wrap{flex:1;padding:12px;overflow:hidden}
+#editor{width:100%;height:100%;background:var(--s);color:var(--t);border:1px solid var(--b);border-radius:var(--r);padding:16px;font-size:15px;line-height:1.7;resize:none;font-family:inherit;user-select:text;-webkit-user-select:text}
+#editor:focus{outline:none;border-color:var(--p)}
+#editor::placeholder{color:var(--d);font-size:14px}
+
+footer{display:flex;align-items:center;justify-content:space-between;padding:10px 16px calc(10px + var(--safe));border-top:1px solid var(--b);flex-shrink:0;gap:8px;flex-wrap:wrap}
+footer .count{font-size:12px;color:var(--d);white-space:nowrap}
+footer .actions{display:flex;gap:8px}
+footer button{padding:10px 18px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-txt{background:var(--s);color:var(--t);border:1px solid var(--b)}
+.btn-doc{background:var(--gr);color:#fff}
+
+.bm-card{margin:0 16px 16px;padding:16px;background:var(--s);border:1px solid var(--b);border-radius:var(--r)}
+.bm-card summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--p);margin-bottom:8px}
+.bm-card p{font-size:12px;color:var(--d);margin-bottom:10px;line-height:1.5}
+.bm-card .code{background:var(--bg);border:1px solid var(--b);border-radius:6px;padding:10px;font-size:11px;font-family:monospace;word-break:break-all;max-height:100px;overflow-y:auto;line-height:1.4;user-select:all;-webkit-user-select:all}
+.bm-card .steps{font-size:12px;color:var(--d);margin-top:8px;line-height:1.6}
+
+.toast{position:fixed;bottom:calc(90px + var(--safe));left:50%;transform:translateX(-50%);z-index:999;background:var(--s);color:var(--t);border:1px solid var(--b);border-radius:8px;padding:10px 20px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.5);animation:in .2s ease;pointer-events:none;white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateX(-50%) translateY(8px)}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📄 正文提取</h1>
+  <button class="btn-install" id="btnInstall" onclick="installApp()">📲 安装 App</button>
+  <button class="btn-url" onclick="toggleUrl()">🔗 网址提取</button>
+  <button class="btn-paste" onclick="pasteFromClipboard()">📋 粘贴</button>
+  <button class="btn-clear" onclick="clearEditor()">清空</button>
+</header>
+
+<div class="url-bar" id="urlBar">
+  <input type="url" id="urlInput" placeholder="粘贴网页链接…" autocomplete="url">
+  <button id="btnFetch" onclick="fetchUrl()">提取</button>
+</div>
+
+<main>
+  <div class="editor-wrap">
+    <textarea id="editor" placeholder="在此粘贴网页正文…或点上方「粘贴」读取剪贴板" spellcheck="false"></textarea>
+  </div>
+</main>
+
+<footer>
+  <span class="count" id="charCount">0 字</span>
+  <div class="actions">
+    <button class="btn-txt" onclick="exportFile('txt')">导出 TXT</button>
+    <button class="btn-doc" onclick="exportFile('doc')">导出 Word</button>
+  </div>
+</footer>
+
+<details class="bm-card">
+  <summary>📌 网页一键提取（书签脚本）</summary>
+  <p>在浏览器创建一个书签，下方代码作为网址。看网页时点书签 → 自动复制正文，切回本 App 粘贴即可。</p>
+  <div class="code" id="bmCode">加载中…</div>
+  <div class="steps"><b>创建方法：</b><br>iPhone Safari：任意网页 → 分享 → 添加书签 → 书签列表长按编辑 → 网址换成上方代码<br>Android Chrome：⋮ → ☆ → 网址换成上方代码</div>
+</details>
+
+<script>
+'use strict';
+const editor = document.getElementById('editor');
+const charCount = document.getElementById('charCount');
+const urlBar = document.getElementById('urlBar');
+const urlInput = document.getElementById('urlInput');
+const btnFetch = document.getElementById('btnFetch');
+
+function updateCount(){charCount.textContent=editor.value.length.toLocaleString()+' 字'}
+editor.addEventListener('input',updateCount);
+
+async function pasteFromClipboard(){
+  try{
+    if(navigator.clipboard&&navigator.clipboard.readText){
+      const t=await navigator.clipboard.readText();
+      if(!t.trim()){toast('剪贴板为空');return}
+      editor.value=editor.value?editor.value+'\n\n'+t:t;
+      updateCount();editor.scrollTop=editor.scrollHeight;
+      toast('已粘贴 '+t.length.toLocaleString()+' 字');
+    }else{toast('请长按文本框手动粘贴')}
+  }catch(e){toast('请长按文本框手动粘贴')}
+}
+
+function toggleUrl(){urlBar.classList.toggle('show');if(urlBar.classList.contains('show'))urlInput.focus()}
+urlInput.addEventListener('keydown',e=>{if(e.key==='Enter')fetchUrl()});
+
+async function fetchUrl(){
+  const url=urlInput.value.trim();
+  if(!url){toast('请输入网址');return}
+  if(!url.startsWith('http://')&&!url.startsWith('https://')){toast('地址需 http:// 或 https:// 开头');return}
+  btnFetch.disabled=true;btnFetch.textContent='抓取中…';toast('正在抓取网页…');
+  const proxies=[
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+    'https://corsproxy.io/?'+encodeURIComponent(url)
+  ];
+  let html=null;
+  for(const p of proxies){
+    try{const r=await fetch(p,{signal:AbortSignal.timeout(15000)});if(r.ok){html=await r.text();break}}catch(e){continue}
+  }
+  if(!html){btnFetch.disabled=false;btnFetch.textContent='提取';toast('抓取失败，请手动复制网页文字');return}
+  const{text,title}=extractFromHTML(html,url);
+  const d='【来源：'+(title||url)+'】\n\n'+text;
+  editor.value=editor.value?editor.value+'\n\n'+d:d;
+  updateCount();editor.scrollTop=editor.scrollHeight;
+  btnFetch.disabled=false;btnFetch.textContent='提取';urlBar.classList.remove('show');
+  toast('提取完成，共 '+text.length.toLocaleString()+' 字');
+}
+
+function extractFromHTML(html,u){
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const body=doc.body;if(!body)return{text:'',title:u};
+  const title=(doc.querySelector('title')||{}).textContent||u||'';
+  const nts=new Set(['script','style','noscript','iframe','svg','canvas','button','input','select','textarea','img','video','audio','link','meta','nav','header','footer','aside','form']);
+  const nrs=new Set(['navigation','banner','contentinfo','complementary']);
+  const nks='nav,navbar,header,footer,sidebar,menu,ad,ads,advertisement,comment,comments,related,recommend,share,social,breadcrumb,pagination,toolbar'.split(',');
+  const isN=(el)=>{if(!el||!el.tagName)return 1;const t=el.tagName.toLowerCase(),c=((el.className||'')+' '+(el.id||'')).toLowerCase(),r=(el.getAttribute('role')||'').toLowerCase();if(nts.has(t))return 1;if(nrs.has(r))return 1;if(el.getAttribute('aria-hidden')==='true')return 1;for(const k of nks)if(c.includes(k))return 1;const s=(el.getAttribute('style')||'').replace(/\s/g,'');if(s.includes('display:none'))return 1;return 0};
+  const fc=()=>{const s=body.querySelector('article,[role=main],main');if(s&&(s.textContent||'').trim().length>200)return s;const ps='content,article,post,entry,text,main,body,detail,chapter,reader,novel,book,story,read,page,正文'.split(',');for(const p of ps){const e=body.querySelector('[id*='+p+'],[class*='+p+']');if(e&&(e.textContent||'').trim().length>500&&!isN(e))return e}let b=null,bs=-Infinity;const cs=body.querySelectorAll('div,section,article,main');for(const e of cs){if(isN(e))continue;const tx=e.textContent||'',len=tx.trim().length;if(len<300)continue;let sc=len+20*e.querySelectorAll('p,br').length;const ls=e.querySelectorAll('a');let ll=0;for(const a of ls)ll+=(a.textContent||'').length;sc-=2*ll+3*e.querySelectorAll('*').length;if(sc>bs){bs=sc;b=e}}return b||body};
+  const ce=fc(),cl=ce.cloneNode(true);
+  for(const t of nts)cl.querySelectorAll(t).forEach(n=>n.remove());
+  cl.querySelectorAll('[aria-hidden=true],[hidden],.hidden,[style*="display:none"]').forEach(n=>n.remove());
+  return{text:cl.textContent.trim().replace(/\n{3,}/g,'\n\n'),title};
+}
+
+function exportFile(fmt){
+  const t=editor.value.trim();if(!t){toast('没有内容');return}
+  const ts=new Date().toISOString().slice(0,10);let b,fn;
+  if(fmt==='txt'){b=new Blob([t],{type:'text/plain;charset=utf-8'});fn='正文提取_'+ts+'.txt'}
+  else{const ps=t.split('\n').map(l=>l.trim()?'<p style="margin:0.5em 0;line-height:1.8">'+l.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>':'<br>').join('\n');b=new Blob(['<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:14px;line-height:1.8;padding:40px;max-width:800px;margin:auto;color:#333}p{margin:0.5em 0}</style></head><body>'+ps+'</body></html>'],{type:'application/msword;charset=utf-8'});fn='正文提取_'+ts+'.doc'}
+  const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);toast('已导出 '+fn);
+}
+
+function clearEditor(){if(editor.value&&!confirm('确定清空？'))return;editor.value='';updateCount()}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+
+// Bookmarklet
+(function(){
+const bm='javascript:(function(){var d=document,b=d.body;function n(e){if(!e||!e.tagName)return 1;var t=e.tagName.toLowerCase(),c=(e.className||"")+" "+(e.id||""),r=e.getAttribute("role")||"",h=e.getAttribute("aria-hidden");if(/^(script|style|noscript|iframe|svg|canvas|button|input|select|textarea|img|video|audio|link|meta|nav|header|footer|aside|form)$/.test(t))return 1;if(/^(navigation|banner|contentinfo|complementary)$/.test(r))return 1;if(h==="true")return 1;var w="nav,navbar,header,footer,sidebar,menu,ad,ads,advertisement,comment,comments,related,recommend,share,social,breadcrumb,pagination,toolbar".split(",");for(var i=0;i<w.length;i++)if(c.indexOf(w[i])!==-1)return 1;var s=(e.getAttribute("style")||"").replace(/\\s/g,"");if(s.indexOf("display:none")!==-1)return 1;return 0}function x(){var s=b.querySelector("article,[role=main],main");if(s&&s.textContent.trim().length>200)return s;var p="content,article,post,entry,text,main,body,detail,chapter,reader,novel,book,story,read,page".split(",");for(var i=0;i<p.length;i++){var e=b.querySelector("[id*="+p[i]+"],[class*="+p[i]+"]");if(e&&e.textContent.trim().length>500&&!n(e))return e}var be=null,bs=-1/0,cs=b.querySelectorAll("div,section,article,main");for(var i=0;i<cs.length;i++){var e=cs[i];if(n(e))continue;var tx=e.textContent||"",len=tx.trim().length;if(len<300)continue;var sc=len+20*e.querySelectorAll("p,br").length;var ls=e.querySelectorAll("a"),ll=0;for(var j=0;j<ls.length;j++)ll+=ls[j].textContent.length;sc-=2*ll+3*e.querySelectorAll("*").length;if(sc>bs){bs=sc;be=e}}return be||b}var el=x(),c=el.cloneNode(!0);var bad=["script","style","noscript","svg","button","input","select","textarea","img","video","audio","iframe"];for(var i=0;i<bad.length;i++){var ns=c.querySelectorAll(bad[i]);for(var j=0;j<ns.length;j++)ns[j].remove()}c.querySelectorAll("[aria-hidden=true],[hidden],.hidden,[style*=\\"display:none\\"]").forEach(function(n){n.remove()});var txt=c.textContent.trim().replace(/\\n{3,}/g,"\\n\\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){alert("已复制 "+txt.length+" 字！请打开正文提取 App 粘贴")})}else{var ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.left="-9999px";document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();alert("已复制 "+txt.length+" 字！请打开正文提取 App 粘贴")}})();';
+document.getElementById('bmCode').textContent=bm;
+})();
+
+// Share target
+(function(){
+const p=new URLSearchParams(location.search);
+const su=p.get('url');
+if(su){const d=decodeURIComponent(su);urlInput.value=d;urlBar.classList.add('show');toast('收到分享链接，点「提取」抓取正文');}
+})();
+
+// PWA install
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;document.getElementById('btnInstall').style.display='inline-flex'});
+function installApp(){if(installPrompt){installPrompt.prompt();installPrompt.userChoice.then(r=>{if(r.outcome==='accepted'){document.getElementById('btnInstall').style.display='none'}installPrompt=null})}}
+
+// Service Worker
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
+
+updateCount();
+</script>
+</body>
+</html>
